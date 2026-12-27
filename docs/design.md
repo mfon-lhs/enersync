@@ -92,7 +92,7 @@ The database itself refuses a utilization outside 0 to 100, a latitude outside -
 1. **Users are deactivated, never deleted.** Set `is_active` to FALSE. A deactivated user cannot log in, and their history stays readable.
 2. **Assets are retired, never deleted.** Set the status to Decommissioned. The database refuses to delete an asset that requests refer to.
 3. **Every change is audited.** Creating or editing an asset, raising, approving, rejecting, or completing a request, and creating or changing a user each write an audit entry. The entry is saved in the same transaction as the change. If the audit entry cannot be saved, the change is not saved either.
-4. **Audit logs are append-only.** The application never edits or deletes them. The database does not enforce this yet.
+4. **Audit logs are append-only.** The application never edits or deletes them. The database refuses edits and deletes with a trigger (migration 002). A database owner could still remove the trigger, and TRUNCATE is not blocked.
 5. **Passwords are never stored in plain text.** Only bcrypt hashes are saved.
 6. **Request status flow.** A request starts as Pending. A SuperAdmin or LogisticsManager approves or rejects it. An approved request can then be marked Completed. Rejected and Completed are final. The server enforces this with `ALLOWED_NEXT_STATUS` in `main.py`, and answers any other change with a 409 error.
 7. **A decommissioned asset cannot be moved.** Raising a request for one is refused with a 409 error.
@@ -490,12 +490,13 @@ Things to know:
 | 45 | Serve the web app as a Render static site, not as the nginx image | It is only static files, and a static site never sleeps. The API address is written in at build time, and a rewrite rule makes refreshing a screen work. |
 | 46 | Use Neon's direct connection with SSL | It avoids connection-pool quirks with the driver. The address needs the `postgresql+psycopg://` start. |
 | 47 | Accept the free API's sleep for the demo | It costs nothing and is fine for a portfolio. The first request after a pause takes about a minute. A paid always-on plan is the upgrade (open question 14). |
+| 48 | Block edits and deletes on audit_logs with a database trigger | The log is only trustworthy if nobody can change it, including a bug in my own code. Adding rows still works. |
 
 ## 13. Open questions
 
 1. ~~**Python version in Docker.**~~ Settled: 3.12 (decision 40).
 2. **Maintenance requests.** The schema models only moves between locations. Should requests also cover maintenance? That would need a `request_type` column.
-3. **Database enforcement of the audit log.** Should the database itself block changes to `audit_logs`?
+3. ~~**Database enforcement of the audit log.**~~ Settled: a trigger (decision 48).
 4. ~~**Demo hosting.**~~ Settled: Render and Neon on free plans (decision 44).
 5. **Approved means in transit?** Should approving a request set the asset to InTransit? It is simple, but an asset can have several approved requests at once, so the rule would need a way to decide when it returns to Operational. For now only Completed changes the asset (rule 8 in section 5).
 6. **Token storage.** Move the token from `sessionStorage` to an HttpOnly cookie, which needs CSRF protection on the API.

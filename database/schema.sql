@@ -134,6 +134,20 @@ CREATE TRIGGER logistics_requests_set_updated_at
 BEFORE UPDATE ON logistics_requests
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- 8. AUDIT LOG IS APPEND-ONLY
+-- The database refuses to change or delete an audit row. Adding rows is still allowed.
+CREATE OR REPLACE FUNCTION audit_logs_block_changes()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_logs is append-only: % is not allowed', TG_OP
+        USING ERRCODE = 'restrict_violation';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER audit_logs_no_update_delete
+BEFORE UPDATE OR DELETE ON audit_logs
+FOR EACH ROW EXECUTE FUNCTION audit_logs_block_changes();
+
 -- ===========================================================================
 -- SEED DATA
 -- Fictional records for practice and demos. No real people or real assets.
