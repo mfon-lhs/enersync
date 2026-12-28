@@ -1,6 +1,8 @@
+from datetime import datetime, timezone
+
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -14,7 +16,7 @@ from app.models.logistics_request import LogisticsRequest
 from app.models.user import User
 from app.schemas.activity import ActivityItem
 from app.schemas.asset import AssetCreate, AssetRead, AssetSummary, AssetUpdate
-from app.schemas.audit_log import AuditLogRead
+from app.schemas.audit_log import AuditChainStatus, AuditLogRead
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.logistics_request import RequestCreate, RequestListItem, RequestRead, RequestUpdate
 from app.schemas.user import UserCreate, UserRead, UserUpdate
@@ -546,6 +548,7 @@ def list_audit_logs(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
+
     # Newest first. This route only reads the log. It never changes or deletes a row.
     query = select(AuditLog).order_by(AuditLog.log_id.desc())
     if table_name is not None:
@@ -553,3 +556,22 @@ def list_audit_logs(
     if user_id is not None:
         query = query.where(AuditLog.user_id == user_id)
     return db.scalars(query.limit(limit).offset(offset)).all()
+
+@app.get(
+    "/api/audit-logs/verify",
+    response_model=AuditChainStatus,
+    dependencies=[Depends(require_roles("SuperAdmin"))],
+)
+def verify_audit_log(db: Session = Depends(get_db)):
+    # Re-checks every fingerprint in the audit log. This route only reads. It never changes a row.
+    entries_checked, first_broken_log_id = db.execute(
+        text("SELECT entries_checked, first_broken_log_id FROM verify_audit_chain()")
+    ).one()
+    newest_hash = db.scalar(select(AuditLog.row_hash).order_by(AuditLog.chain_seq.desc()).limit(1))
+    return AuditChainStatus(
+        ok=first_broken_log_id is None,
+        entries_checked=entries_checked,
+        first_broken_log_id=first_broken_log_id,
+        newest_hash=newest_hash,
+        checked_at=datetime.now(timezone.utc),
+    )

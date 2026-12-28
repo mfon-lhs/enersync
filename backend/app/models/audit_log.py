@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import BigInteger, DateTime, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -21,3 +21,9 @@ class AuditLog(Base):
     new_value: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     ip_address: Mapped[str | None] = mapped_column(String(45))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+        # The three fingerprint columns are filled in by a database trigger (migration 003).
+    # The API never sets them. It only reads them.
+    chain_seq: Mapped[int | None] = mapped_column(BigInteger)
+    prev_hash: Mapped[str | None] = mapped_column(Text)
+    row_hash: Mapped[str | None] = mapped_column(Text)

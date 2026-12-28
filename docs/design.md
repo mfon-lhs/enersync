@@ -128,7 +128,8 @@ All endpoints start with `/api`, except `/health`. The last column lists the rol
 | GET | /api/users | List users | SuperAdmin |
 | POST | /api/users | Create a user | SuperAdmin |
 | PATCH | /api/users/{user_id} | Change a role or deactivate a user | SuperAdmin |
-| GET | /api/audit-logs | Read the audit log. Optional `table_name`, `user_id`, `limit` (1 to 200, default 50) and `offset`. | SuperAdmin |
+| GET | /api/audit-logs | Read the audit log. Optional `table_name`, `user_id`, `limit` (1 to 200, default 50) and `offset`. Each row also shows its fingerprint (`chain_seq`, `prev_hash`, `row_hash`). | SuperAdmin |
+| GET | /api/audit-logs/verify | Re-check every fingerprint in the audit log. Returns `ok`, `entries_checked`, `first_broken_log_id` (empty when fine), `newest_hash` and `checked_at`. Only reads, so it is not audited. | SuperAdmin |
 
 ### Conventions
 - **Paging.** `GET /api/assets` and `GET /api/requests` accept an optional `limit` (1 to 500) and `skip` (0 or more). With no `limit`, every row after `skip` is returned. The answer is still a plain JSON list. The total number of rows is sent in the `X-Total-Count` header. The audit log keeps its own `limit` and `offset`, because it was built and tested first.
@@ -494,6 +495,7 @@ Things to know:
 | 47 | Accept the free API's sleep for the demo | It costs nothing and is fine for a portfolio. The first request after a pause takes about a minute. A paid always-on plan is the upgrade (open question 14). |
 | 48 | Block edits and deletes on audit_logs with a database trigger | The log is only trustworthy if nobody can change it, including a bug in my own code. Adding rows still works. |
 | 49 | Fingerprint each audit row in the database, linked to the row before | Edits and deletes in the middle of the log become detectable, and every writer is covered because a trigger does the sealing. A lock lines up two changes made at the same moment. |
+| 50 | Add `GET /api/audit-logs/verify` and show the fingerprints in the audit log read | The check lives in the database, so the API only asks it and reports the answer. Putting the check behind SuperAdmin keeps it with the log itself. The route reads only, so it writes no audit row. |
 
 ## 13. Open questions
 
