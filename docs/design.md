@@ -75,6 +75,7 @@ A permanent history of changes.
 - `action_type`, `table_name`, `record_id`
 - `old_value`, `new_value`: the data before and after the change, stored as JSON
 - `ip_address`, `created_at`
+- `chain_seq`, `prev_hash`, `row_hash`: a fingerprint chain (migration 003). Each `row_hash` is worked out from the row and the previous row's hash.
 
 ### Relationships
 - A user can raise many requests and approve many requests.
@@ -104,6 +105,7 @@ The database itself refuses a utilization outside 0 to 100, a latitude outside -
 13. **The activity feed is a safe summary.** It shows who did what to which record, and the names of the fields that changed. It never shows stored values, email addresses or IP addresses. Those stay in the audit log, which only a SuperAdmin can read.
 14. **No invented readings.** Utilization is a number that people enter. The interface never makes up live telemetry, trend lines or history that the database does not hold.
 15. **A SuperAdmin cannot lock themselves out.** The server refuses (409) a SuperAdmin who tries to change their own role or deactivate their own account, so the last administrator cannot remove everyone's access. The Users screen disables those two controls on the person's own row.
+16. **The audit log can be checked for tampering.** Each audit row's row_hash is a SHA-256 fingerprint of the row and the previous row's hash, set by a database trigger. verify_audit_chain() re-checks every row and names the first one that does not fit. It catches edited rows and deleted rows in the middle. It cannot catch the newest rows being deleted, or someone with full control of the database rebuilding the whole chain. Rows that existed when migration 003 ran were sealed at that moment.
 
 ## 6. Endpoints
 
@@ -491,6 +493,7 @@ Things to know:
 | 46 | Use Neon's direct connection with SSL | It avoids connection-pool quirks with the driver. The address needs the `postgresql+psycopg://` start. |
 | 47 | Accept the free API's sleep for the demo | It costs nothing and is fine for a portfolio. The first request after a pause takes about a minute. A paid always-on plan is the upgrade (open question 14). |
 | 48 | Block edits and deletes on audit_logs with a database trigger | The log is only trustworthy if nobody can change it, including a bug in my own code. Adding rows still works. |
+| 49 | Fingerprint each audit row in the database, linked to the row before | Edits and deletes in the middle of the log become detectable, and every writer is covered because a trigger does the sealing. A lock lines up two changes made at the same moment. |
 
 ## 13. Open questions
 
